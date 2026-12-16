@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
     steps:
       - uses: actions/checkout@v4
 
@@ -16,30 +19,24 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Read Gradle version
+        working-directory: .
+        run: |
+          V=$(grep distributionUrl game/gradle/wrapper/gradle-wrapper.properties 2>/dev/null | sed -E 's/.*gradle-([0-9.]+)-.*/\1/')
+          echo "GRADLE_V=${V:-8.7}" >> $GITHUB_ENV
+          echo "Using Gradle ${V:-8.7}"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
+          gradle-version: ${{ env.GRADLE_V }}
 
       - name: Accept SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Find project folder
-        run: |
-          S=$(find . -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts \) -not -path "./.git/*" | head -1)
-          echo "PROJECT_DIR=$(dirname "$S")" >> $GITHUB_ENV
-          echo "Project dir: $(dirname "$S")"
-
       - name: Build debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+        run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: "**/build/outputs/apk/**/*.apk"
+          path: game/**/build/outputs/apk/**/*.apk
